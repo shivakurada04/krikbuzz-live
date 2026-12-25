@@ -2,37 +2,13 @@
 
 Real-time cricket match centre, live over predictions, moderated fan chat, and grounded AI commentary/Q&A.
 
-## Architecture
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the system diagram, data model, and engineering trade-offs.
 
-```mermaid
-flowchart LR
-    Client["Next.js Frontend + PWA (Native WS)"] --> Nginx["Nginx (HTTP + WSS)"]
-    Nginx --> API1["Express API Instance 1"]
-    Nginx --> API2["Express API Instance 2"]
-    Sim["Standalone Cricket Simulator (Redis Lock)"] --> PG[(PostgreSQL)]
-    Sim --> Redis[(Redis Pub/Sub & Cache)]
-    Sim --> BullMQ["BullMQ Commentary & Summary Worker"]
-    BullMQ --> AI["Gemini / Groq LLM + Deterministic Fallback"]
-    API1 <--> Redis
-    API2 <--> Redis
-    API1 <--> PG
-    API2 <--> PG
-```
-
-## Database ER Overview
-
-- `users` (`id`, `name`, `email`, `password_hash`, `role`)
-- `teams` (`id`, `name`, `short_name`, `logo`)
-- `players` (`id`, `team_id`, `name`, `role`, `batting_order`)
-- `matches` (`id`, `team_a_id`, `team_b_id`, `status`, `current_game_id`, `last_seq`)
-- `match_games` (`id`, `match_id`, `cycle_number`, `winner_team_id`, `result_text`)
-- `innings` (`id`, `game_id`, `innings_number`, `batting_team_id`, `bowling_team_id`, `runs`, `wickets`, `legal_balls`)
-- `balls` (`id`, `match_id`, `game_id`, `innings_id`, `seq`, `over`, `delivery_no`, `runs`, `extras`, `is_legal`, `is_wicket`) — `UNIQUE(match_id, seq)`
-- `batting_stats`, `bowling_stats`, `overs` (`UNIQUE(innings_id, over_number)`), `predictions` (`UNIQUE(user_id, innings_id, over_number)`), `leaderboard` (`UNIQUE(match_id, user_id)`), `chat_messages`, `commentaries` (`UNIQUE(ball_id)`), `outbox_events`, `notifications`, `push_subscriptions`.
+---
 
 ## Quick Start (Docker Compose)
 
-1. Copy `.env.example` to `.env` and configure secrets (`JWT_SECRET`, `ADMIN_PASSWORD`, optional `GEMINI_API_KEY` or `GROQ_API_KEY`).
+1. Copy `.env.example` to `.env` and configure secrets (`JWT_SECRET`, `ADMIN_PASSWORD`, optional `GEMINI_API_KEY` or `GROQ_API_KEY`, optional `VAPID_*` keys).
 2. Start the full stack (Nginx, 2x API instances, Simulator, BullMQ Worker, Next.js Frontend, PostgreSQL, Redis):
    ```bash
    docker compose up --build -d
@@ -63,20 +39,45 @@ npm install
 npm run dev        # Next.js on :3000
 ```
 
-## Testing & Load Testing
+## Environment Variables (`.env.example`)
+- **Database & Cache**: `DATABASE_URL`, `REDIS_URL`
+- **Auth**: `JWT_SECRET`, `JWT_EXPIRES_IN`
+- **Admin Seeder**: `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
+- **AI**: `AI_PROVIDER` (`gemini` | `groq` | `fallback`), `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_MODEL`
+- **Simulator**: `SIMULATOR_INTERVAL_MS` (`2800`), `SIMULATOR_AUTO_START` (`true`)
+- **Web Push (Optional)**: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`
 
+## Test Logins & Access
+- **Admin account** (provisioned via database seeder only — never via public signup):
+  - Email: `admin@krikbuzz.live` (configurable via `ADMIN_EMAIL` in `.env`)
+  - Password: `ChangeMeAdmin123!` (configurable via `ADMIN_PASSWORD` in `.env`)
+- **Fan account**:
+  - Register any new account at `/login` (`POST /api/auth/signup`), which always assigns role `fan`.
+
+## Testing & Load Testing
 ```bash
 cd backend
 npm test
 ```
-
-WebSocket load test (50–100+ concurrent clients) with `k6`:
+WebSocket load test with `k6`:
 ```bash
 k6 run load-tests/ws-load.js
 ```
 
-## Documented Assumptions & Policies
+## Feature Status
+- [x] **M1 Auth & RBAC**: JWT + bcrypt, server-side `fan` / `admin` role enforcement, signup escalation prevention.
+- [x] **M2 Live Cricket Engine**: Always-live `demo` match, legal-ball overs, CRR, free-hit/no-ball/wide/wicket rules, monotonic `seq`.
+- [x] **M3 Real-Time WebSockets**: Native `/ws?matchId=demo&since=0`, buffer-before-replay deduplication, ping/pong, client gap recovery.
+- [x] **M4 Predictions & Leaderboard**: Row-locked over predictions (`0-5`, `6-10`, `11+`), `+10`/`+3`/`0` scoring, streaks & achievements.
+- [x] **M5 Fan Chat**: Redis sliding-window rate limit (5 msgs / 10s -> `429`), multilingual & AI moderation (`422`), Hotstar-style floating reactions.
+- [x] **M6 AI Integration**: Async BullMQ commentary worker (with deterministic fallback), tool-based grounded **Ask the Match** Q&A.
+- [x] **M7 UX & Portal**: Mobile-first & desktop editorial layouts, Dark/Light theme, Worm & Manhattan charts, Win Probability estimate, Rankings & Team Hubs.
+- [x] **G1 & G2**: 2x API instances with Redis Pub/Sub, AI 3-highlight innings summaries.
+- [x] **Bonus**: Web Push wicket notifications (VAPID), PWA Service Worker + IndexedDB offline scorecard, Voice Ask the Match & Audio commentary.
 
-1. **Partial-Over Predictions**: If an innings concludes mid-over (all out or target chased before 6 legal deliveries), any `OPEN` or `LOCKED` predictions for that incomplete over are marked `VOID` with `0` points.
-2. **Always-Live Demo Sequence**: When a 2-innings T20 game finishes under `matchId = "demo"`, a new `match_games` record (`cycle_number + 1`) is created while `matches.last_seq` continues monotonically so reconnecting WebSocket clients never miss or collide on sequence numbers.
-3. **AI Fallback**: Ball broadcasting never waits for LLM calls. Deterministic commentary is stored and returned immediately, and BullMQ asynchronously upgrades commentary when an LLM provider is configured.
+## AI Usage Log
+- **Development Assistance**: Used AI coding assistant for scaffolding boilerplate, Sequelize models, TypeScript refactoring, and test authoring; all cricket rules, database constraints, WebSocket replay logic, and API contracts were verified via `tsc` and Vitest (`10/10` passing).
+- **Runtime AI**:
+  - **Commentary**: Gemini / Groq generates 1-line ball commentary asynchronously via BullMQ (deterministic fallback if unavailable).
+  - **Ask the Match**: Tool-based intent routing over read-only PostgreSQL queries (`getTopScorer`, `getBestBowler`, `getExtrasAndBoundaries`, etc.) with LLM phrasing and strict refusal on out-of-scope queries.
+  - **Chat Moderation**: Structured JSON moderation (`{ allowed, category, reason }`) with multilingual pattern pre-filtering.
