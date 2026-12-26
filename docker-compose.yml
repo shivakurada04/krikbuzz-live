@@ -51,7 +51,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: sh -c "npm run db:migrate && npm run db:seed && node dist/server.js"
+    command: sh -c "node dist/migrations/run.js && node dist/seeders/run.js && node dist/server.js"
 
   api-2:
     build:

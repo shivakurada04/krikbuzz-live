@@ -307,26 +307,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Desktop Secondary Match Ticker Strip */}
-        <div className="hidden md:block border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70">
-          <div className="max-w-7xl mx-auto px-6 h-9 flex items-center gap-5 text-xs overflow-x-auto">
+        {/* Secondary Match & Portal Ticker Strip (visible on both Mobile and Desktop) */}
+        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70">
+          <div className="max-w-7xl mx-auto px-4 md:px-6 h-9 flex items-center gap-4 md:gap-5 text-xs overflow-x-auto">
             <span className="font-bold uppercase tracking-wider text-[11px] text-[var(--text-primary)] shrink-0">
               MATCHES
             </span>
             <Link href="/match/demo" className="text-[var(--accent)] font-semibold hover:underline shrink-0">
-              IND vs AUS · Live Now
+              IND vs AUS · Live
             </Link>
             <Link href="/schedule" className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
-              AUS vs NZ · Preview
+              Schedule
             </Link>
-            <Link href="/schedule" className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
-              RSA vs ENG · Preview
+            <Link href="/news" className="md:hidden text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
+              News
+            </Link>
+            <Link href="/teams" className="md:hidden text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
+              Teams
             </Link>
             <Link href="/rankings" className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
               ICC Rankings
             </Link>
+            <Link href="/ask" className="md:hidden text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
+              Ask AI
+            </Link>
             <Link href="/leaderboard" className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0">
-              Fan Leaderboard
+              Leaderboard
             </Link>
           </div>
         </div>

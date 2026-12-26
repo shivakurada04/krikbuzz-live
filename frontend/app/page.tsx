@@ -103,12 +103,12 @@ export default function HomePage() {
                 </Link>
               ))}
 
-              {/* Upcoming Schedule Cards on Desktop */}
+              {/* Upcoming Schedule Cards (visible on Mobile and Desktop) */}
               {data?.upcomingSchedule.slice(0, 2).map((u) => (
                 <Link
                   key={u.id}
                   href="/schedule"
-                  className="hidden md:flex flex-col justify-between rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] p-4 transition shadow-sm"
+                  className="flex flex-col justify-between rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] p-4 transition shadow-sm"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
